@@ -1,0 +1,256 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdminEmail() {
+      return isVerified() && request.auth.token.email == 'mukkannavarlohit16@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'mukkannavarlohit16@gmail.com'
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'photoURL', 'organization', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && (!('organization' in data) || (data.organization is string && data.organization.size() <= 120))
+        && data.role in ['user', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScan(data) {
+      return data.keys().hasAll(['scanId', 'userId', 'fileName', 'fileType', 'fileSize', 'sha256', 'status', 'riskScore', 'riskLevel', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['scanId', 'userId', 'fileName', 'fileType', 'fileSize', 'sha256', 'status', 'progress', 'riskScore', 'riskLevel', 'pageCount', 'originalPreviewUrl', 'elaPreviewUrl', 'annotatedPreviewUrl', 'errorMessage', 'createdAt', 'updatedAt', 'completedAt'])
+        && isValidId(data.scanId)
+        && isValidId(data.userId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255
+        && data.fileType in ['pdf', 'jpg', 'jpeg', 'png']
+        && data.fileSize is int && data.fileSize > 0 && data.fileSize <= 10485760
+        && data.sha256 is string && data.sha256.size() == 64 && data.sha256.matches('^[a-f0-9]{64}$')
+        && data.status in ['queued', 'processing', 'completed', 'failed']
+        && (!('progress' in data) || (data.progress is int && data.progress >= 0 && data.progress <= 100))
+        && data.riskScore is int && data.riskScore >= 0 && data.riskScore <= 100
+        && data.riskLevel in ['Low Risk', 'Medium Risk', 'High Risk', 'Inconclusive', 'Pending']
+        && (!('pageCount' in data) || (data.pageCount is int && data.pageCount >= 1 && data.pageCount <= 50))
+        && (!('originalPreviewUrl' in data) || (data.originalPreviewUrl is string && data.originalPreviewUrl.size() <= 512))
+        && (!('elaPreviewUrl' in data) || (data.elaPreviewUrl is string && data.elaPreviewUrl.size() <= 512))
+        && (!('annotatedPreviewUrl' in data) || (data.annotatedPreviewUrl is string && data.annotatedPreviewUrl.size() <= 512))
+        && (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('completedAt' in data) || data.completedAt is timestamp);
+    }
+
+    function isValidAnalysisResult(data) {
+      return data.keys().hasAll(['resultId', 'userId', 'scanId', 'ocrText', 'ocrConfidence', 'modelVersion', 'limitations', 'createdAt'])
+        && data.keys().hasOnly(['resultId', 'userId', 'scanId', 'ocrText', 'ocrConfidence', 'extractedEntitiesSummary', 'indicatorsSummary', 'regionsSummary', 'pageResultsSummary', 'metadataSummary', 'modelVersion', 'reportPath', 'limitations', 'createdAt'])
+        && isValidId(data.resultId)
+        && isValidId(data.userId)
+        && isValidId(data.scanId)
+        && data.ocrText is string && data.ocrText.size() <= 100000
+        && data.ocrConfidence is number && data.ocrConfidence >= 0 && data.ocrConfidence <= 100
+        && (!('extractedEntitiesSummary' in data) || (data.extractedEntitiesSummary is string && data.extractedEntitiesSummary.size() <= 8000))
+        && (!('indicatorsSummary' in data) || (data.indicatorsSummary is string && data.indicatorsSummary.size() <= 16000))
+        && (!('regionsSummary' in data) || (data.regionsSummary is string && data.regionsSummary.size() <= 16000))
+        && (!('pageResultsSummary' in data) || (data.pageResultsSummary is string && data.pageResultsSummary.size() <= 16000))
+        && (!('metadataSummary' in data) || (data.metadataSummary is string && data.metadataSummary.size() <= 8000))
+        && data.modelVersion is string && data.modelVersion.size() >= 1 && data.modelVersion.size() <= 120
+        && (!('reportPath' in data) || (data.reportPath is string && data.reportPath.size() <= 512))
+        && data.limitations is string && data.limitations.size() >= 1 && data.limitations.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['conversationId', 'userId', 'title', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['conversationId', 'userId', 'title', 'relatedScanIds', 'createdAt', 'updatedAt'])
+        && isValidId(data.conversationId)
+        && isValidId(data.userId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && (!('relatedScanIds' in data) || (data.relatedScanIds is list && data.relatedScanIds.size() <= 10 && (data.relatedScanIds.size() == 0 || isValidId(data.relatedScanIds[0]))))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversationMessage(data) {
+      return data.keys().hasAll(['messageId', 'userId', 'role', 'content', 'timestamp'])
+        && data.keys().hasOnly(['messageId', 'userId', 'role', 'content', 'relatedScanId', 'timestamp'])
+        && isValidId(data.messageId)
+        && isValidId(data.userId)
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 20000
+        && (!('relatedScanId' in data) || (data.relatedScanId is string && data.relatedScanId.size() <= 128))
+        && data.timestamp is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['logId', 'userId', 'action', 'timestamp'])
+        && data.keys().hasOnly(['logId', 'userId', 'action', 'targetId', 'details', 'timestamp'])
+        && isValidId(data.logId)
+        && isValidId(data.userId)
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 120
+        && (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128))
+        && (!('details' in data) || (data.details is string && data.details.size() <= 500))
+        && data.timestamp is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdminEmail();
+      allow create, update, delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdminEmail();
+      allow create: if isVerified() && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == userId
+        && incoming().role == 'user'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'photoURL', 'organization', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'name', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // Subcollection: Conversations
+      match /conversations/{conversationId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+        allow create: if isVerified() && isValidId(userId) && isValidId(conversationId)
+          && isOwner(userId)
+          && isValidConversation(incoming())
+          && incoming().conversationId == conversationId
+          && incoming().userId == userId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerified() && isValidId(userId) && isValidId(conversationId)
+          && isOwner(userId)
+          && isValidConversation(incoming())
+          && incoming().conversationId == existing().conversationId
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'relatedScanIds', 'updatedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isVerified() && isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isAdmin());
+
+        // Nested Subcollection: Messages
+        match /messages/{messageId} {
+          allow get: if isSignedIn() && isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && (isOwner(userId) || isAdmin());
+          allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+          allow create: if isVerified() && isValidId(userId) && isValidId(conversationId) && isValidId(messageId)
+            && isOwner(userId)
+            && isValidConversationMessage(incoming())
+            && incoming().messageId == messageId
+            && incoming().userId == userId
+            && incoming().timestamp == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId));
+          allow update: if false;
+          allow delete: if isVerified() && isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && (isOwner(userId) || isAdmin());
+        }
+      }
+    }
+
+    match /scans/{scanId} {
+      allow get: if isSignedIn() && isValidId(scanId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isBootstrappedAdminEmail() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isVerified() && isValidId(scanId)
+        && isValidScan(incoming())
+        && incoming().scanId == scanId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(scanId)
+        && isValidScan(incoming())
+        && incoming().scanId == existing().scanId
+        && incoming().userId == existing().userId
+        && incoming().sha256 == existing().sha256
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid && existing().status != 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progress', 'riskScore', 'riskLevel', 'pageCount', 'originalPreviewUrl', 'elaPreviewUrl', 'annotatedPreviewUrl', 'errorMessage', 'updatedAt', 'completedAt']))
+        );
+      allow delete: if isVerified() && isValidId(scanId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /analysisResults/{resultId} {
+      allow get: if isSignedIn() && isValidId(resultId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isBootstrappedAdminEmail() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isVerified() && isValidId(resultId)
+        && isValidAnalysisResult(incoming())
+        && incoming().resultId == resultId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/scans/$(incoming().scanId))
+        && get(/databases/$(database)/documents/scans/$(incoming().scanId)).data.userId == request.auth.uid;
+      allow update: if isAdmin() && isValidId(resultId)
+        && isValidAnalysisResult(incoming())
+        && incoming().resultId == existing().resultId
+        && incoming().userId == existing().userId
+        && incoming().scanId == existing().scanId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isVerified() && isValidId(resultId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isBootstrappedAdminEmail() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isVerified() && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().logId == logId
+        && incoming().userId == request.auth.uid
+        && incoming().timestamp == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

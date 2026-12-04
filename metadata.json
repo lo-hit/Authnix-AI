@@ -1,0 +1,8 @@
+{
+  "name": "AUTHENIX AI — AI-Based Document Forgery and Tampering Detection System",
+  "description": "AUTHENIX AI: Trust Every Document. Detect Every Alteration. AI-Based Document Forgery and Tampering Detection System with computer-vision image forensics, OCR text extraction, suspicious-region localization, transparent tampering-risk scoring, PDF forensic reporting, and the DocuSense AI assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
